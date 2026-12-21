@@ -1,0 +1,16 @@
+{
+  "name": "rayan-glass-app",
+  "version": "1.0.0",
+  "description": "شركة ريان للأدوات المنزلية والزجاج - تطوير المهندس محمد سليم القاق",
+  "main": "www/index.html",
+  "scripts": {
+    "build": "echo 'Static build ready'"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/android": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}

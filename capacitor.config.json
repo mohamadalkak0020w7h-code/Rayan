@@ -1,0 +1,12 @@
+{
+  "appId": "com.rayan.glass.alkaq",
+  "appName": "شركة ريان",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
