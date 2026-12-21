@@ -25,10 +25,26 @@ jobs:
           java-version: '17'
 
       - name: Install dependencies
-        run: npm install
+        run: |
+          npm install
+          npm install -g @capacitor/assets
 
       - name: Add Android platform
         run: npx cap add android
+
+      - name: Generate App Icons
+        run: |
+          mkdir -p assets
+          if [ -f "icon.png" ]; then
+            cp icon.png assets/icon.png
+            cp icon.png assets/icon-only.png
+            cp icon.png assets/splash.png
+            npx @capacitor/assets generate --android
+          elif [ -f "assets/icon.svg" ]; then
+            cp assets/icon.svg assets/icon-only.svg
+            cp assets/icon.svg assets/splash.svg
+            npx @capacitor/assets generate --android
+          fi
 
       - name: Sync web assets
         run: npx cap sync android
