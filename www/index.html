@@ -173,7 +173,7 @@
       color: #fff;
       font-size: 12.5px;
       font-weight: 700;
-      padding: 7px 14px;
+      padding: 8px 14px;
       text-align: center;
       display: none;
     }
@@ -832,7 +832,7 @@
       </div>
     </section>
 
-    <!-- 5. Hidden Admin Workspace (Unlocked via secret tap + password) -->
+    <!-- 5. Hidden Admin Workspace -->
     <section id="view-admin" class="view-section">
       <div class="card-panel" style="background:var(--primary-light);border-color:#dfb8da;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1015,6 +1015,14 @@
       return Number(num || 0).toLocaleString("en-US") + " ل.س";
     }
 
+    function normalizePhone(phone) {
+      let digits = String(phone || "").replace(/\D/g, "");
+      if (digits.startsWith("963") && digits.length > 9) {
+        digits = "0" + digits.slice(3);
+      }
+      return digits;
+    }
+
     // Secret 5-tap trigger
     let tapCount = 0;
     let tapTimer = null;
@@ -1051,6 +1059,7 @@
       document.getElementById("bottomNav").style.display = "flex";
       const firstNav = document.querySelector(".nav-item");
       switchView("catalog", firstNav);
+      updateBannerUI();
     }
 
     function switchView(viewName, btn) {
@@ -1072,11 +1081,12 @@
       });
       if (tab === "products") renderAdminProducts();
       if (tab === "orders") renderAdminOrders();
+      if (tab === "tools") document.getElementById("bannerInput").value = bannerText || "";
     }
 
     async function syncAllData() {
       try {
-        const res = await fetch(`${DB_URL}/.json`);
+        const res = await fetch(`${DB_URL}/.json?t=${Date.now()}`);
         if (!res.ok) return;
         const data = await res.json();
         if (!data) {
@@ -1086,7 +1096,7 @@
         } else {
           products = data.products ? Object.entries(data.products).map(([id, val]) => ({ id, ...val })) : [];
           orders = data.orders ? Object.entries(data.orders).map(([id, val]) => ({ id, ...val })).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)) : [];
-          bannerText = data.settings && data.settings.banner ? data.settings.banner : "";
+          bannerText = (data.settings && typeof data.settings.banner === "string") ? data.settings.banner : "";
         }
         updateBannerUI();
         renderCategories();
@@ -1105,6 +1115,7 @@
         bar.textContent = "✨ " + bannerText.trim();
         bar.classList.add("show");
       } else {
+        bar.textContent = "";
         bar.classList.remove("show");
       }
     }
@@ -1287,6 +1298,10 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(orderPayload)
         });
+        if (!res.ok) {
+          showToast("تعذر حفظ الطلب (" + res.status + ")");
+          return;
+        }
         const data = await res.json();
         if (data && data.name) {
           myOrderIds.unshift(data.name);
@@ -1313,11 +1328,20 @@
 
     function renderMyOrders() {
       const box = document.getElementById("myOrdersList");
-      const mine = orders.filter(o => myOrderIds.includes(o.id));
+      const savedInfo = JSON.parse(localStorage.getItem("rayan_cust_info") || "{}");
+      const savedPhone = normalizePhone(savedInfo.phone);
+
+      const mine = orders.filter(o => {
+        const matchId = myOrderIds.includes(o.id);
+        const matchPhone = savedPhone && normalizePhone(o.customerPhone) === savedPhone;
+        return matchId || matchPhone;
+      });
+
       if (mine.length === 0) {
         box.innerHTML = `<div style="text-align:center;padding:24px 10px;color:var(--muted);font-size:13.5px;">لم تقم بإرسال أي طلبات بعد من هذا الجهاز.</div>`;
         return;
       }
+
       box.innerHTML = mine.map(o => `
         <div style="border:1px solid var(--border);border-radius:13px;padding:12px;margin-bottom:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -1453,21 +1477,25 @@
       };
 
       try {
+        let res;
         if (editId) {
-          await fetch(`${DB_URL}/products/${editId}.json`, {
+          res = await fetch(`${DB_URL}/products/${editId}.json`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
           });
-          showToast("تم تحديث المنتج بنجاح");
         } else {
-          await fetch(`${DB_URL}/products.json`, {
+          res = await fetch(`${DB_URL}/products.json`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
           });
-          showToast("تمت إضافة المنتج بنجاح");
         }
+        if (!res.ok) {
+          showToast("فشل الحفظ: " + res.status);
+          return;
+        }
+        showToast(editId ? "تم تحديث المنتج بنجاح" : "تمت إضافة المنتج بنجاح");
         resetProductForm();
         await syncAllData();
         switchAdminTab("products", document.querySelectorAll(".admin-tab")[0]);
@@ -1632,13 +1660,23 @@
 
     async function saveBanner() {
       const text = document.getElementById("bannerInput").value.trim();
-      await fetch(`${DB_URL}/settings.json`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ banner: text })
-      });
-      showToast("تم تحديث شريط الإعلانات");
-      syncAllData();
+      try {
+        const res = await fetch(`${DB_URL}/settings.json`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ banner: text })
+        });
+        if (!res.ok) {
+          showToast("فشل حفظ الإعلان: " + res.status);
+          return;
+        }
+        bannerText = text;
+        updateBannerUI();
+        showToast("تم تحديث شريط الإعلانات");
+        await syncAllData();
+      } catch (e) {
+        showToast("تعذر الاتصال بقاعدة البيانات");
+      }
     }
 
     updateCartBadge();
